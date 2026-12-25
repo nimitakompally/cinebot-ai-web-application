@@ -1,4 +1,4 @@
-"""CineBot's server. Run it with:  uvicorn cinebot:app --reload"""
+"""CineBot's server. Run it with:  python -m uvicorn cinebot:app --reload"""
 import json
 from datetime import date
 from pathlib import Path

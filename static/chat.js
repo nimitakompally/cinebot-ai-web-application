@@ -10,7 +10,7 @@ let sessionId = localStorage.getItem("cinebot-session");
 let ratings = {}; // { "Arrival": true, "Cats": false }
 
 chatForm.addEventListener("submit", async (event) => {
-  event.preventDefault(); // stop the browser from reloading the page
+  event.preventDefault();
   const message = userInput.value.trim();
   if (!message || sendButton.disabled) return;
 

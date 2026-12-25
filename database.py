@@ -1,8 +1,4 @@
-"""Everything that touches SQLite lives here, so the endpoints never write SQL.
-
-SQLite is a full SQL database stored in one file (cinebot.db). Python ships
-with it, so there is no server to install.
-"""
+"""All SQLite access lives here, so the endpoints never contain SQL."""
 import json
 import os
 import secrets
@@ -10,14 +6,12 @@ import sqlite3
 import uuid
 from contextlib import contextmanager
 
-# "IF NOT EXISTS" makes this safe to run every time the server starts.
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS sessions (
     id         TEXT PRIMARY KEY,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
--- One row per chat message. session_id links each message to its conversation.
 CREATE TABLE IF NOT EXISTS messages (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
@@ -27,7 +21,6 @@ CREATE TABLE IF NOT EXISTS messages (
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
--- An index lets SQLite jump to one session's messages instead of scanning all.
 CREATE INDEX IF NOT EXISTS idx_messages_session ON messages(session_id, id);
 
 -- One verdict per movie per session; rating it again replaces the old verdict.
@@ -77,7 +70,7 @@ CREATE TABLE IF NOT EXISTS votes (
 def connect():
     """Open a connection, save (commit) if all went well, undo (rollback) if not."""
     conn = sqlite3.connect(os.environ.get("CINEBOT_DB", "cinebot.db"))
-    conn.row_factory = sqlite3.Row            # lets us write row["content"]
+    conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")  # SQLite leaves this off by default
     try:
         with conn:
@@ -104,8 +97,6 @@ def get_or_create_session(session_id=None):
     """Return the given session if it exists, otherwise start a new one."""
     with connect() as conn:
         if session_id:
-            # The ? placeholder keeps user input separate from the SQL itself,
-            # which is what prevents SQL injection.
             row = conn.execute(
                 "SELECT id FROM sessions WHERE id = ?", (session_id,)).fetchone()
             if row:

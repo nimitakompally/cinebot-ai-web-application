@@ -1,0 +1,17 @@
+First time only:
+
+cd ~/Downloads/"cinebot project"
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env        (then open .env and paste in your keys)
+
+Every time:
+
+cd ~/Downloads/"cinebot project"
+source .venv/bin/activate
+uvicorn cinebot:app --reload
+
+Then open http://127.0.0.1:8000 in your browser (not the index.html file).
+
+Run the tests:  python -m pytest

@@ -14,6 +14,10 @@
 <body>
   <header class="marquee">
     <h1>CineBot</h1>
+    <nav class="tabs" aria-label="Main">
+      <button id="tab-chat" type="button" aria-pressed="true">Just me</button>
+      <button id="tab-room" type="button" aria-pressed="false">Movie Night</button>
+    </nav>
     <button id="new-chat" class="quiet" type="button">New chat</button>
   </header>
 
@@ -36,6 +40,11 @@
     </form>
   </section>
 
+  <!-- Movie Night. room.js draws the current step inside. -->
+  <section id="room-view" class="view" hidden>
+    <main id="room" class="room"></main>
+  </section>
+
 
   <footer>
     This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming data from JustWatch.
@@ -43,5 +52,6 @@
 
   <script src="cards.js"></script>
   <script src="chat.js"></script>
+  <script src="room.js"></script>
 </body>
 </html>

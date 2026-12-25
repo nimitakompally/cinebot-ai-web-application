@@ -1,0 +1,17 @@
+# Lets Render (render.com) set up hosting from this repo.
+services:
+  - type: web
+    name: cinebot
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    # One process only: live room connections are kept in its memory.
+    startCommand: uvicorn cinebot:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.5
+      - key: GROQ_API_KEY
+        sync: false      # Render asks for these, so they stay out of GitHub
+      - key: TMDB_TOKEN
+        sync: false

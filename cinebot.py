@@ -13,10 +13,12 @@ from pydantic import BaseModel, Field
 
 import database as db
 import llm
+import rooms
 import tmdb
 
 app = FastAPI(title="CineBot")
 db.init_db()
+app.include_router(rooms.router)   # the Movie Night endpoints
 
 
 # ── Shapes of the data coming in and going out ───────────────────────────────

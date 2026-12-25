@@ -31,7 +31,7 @@ MOVIES = [llm.Movie(title=f"Movie {n}", year=2000 + n) for n in range(3)]
 def fake_ai(monkeypatch):
     calls = []
 
-    def ask(messages):
+    def ask(messages, schema=None):
         calls.append(messages)
         return llm.LLMReply(reply="Try these", movies=MOVIES)
 
@@ -178,7 +178,7 @@ def test_full_movie_night():
 
 
 def test_a_failed_ai_call_reopens_the_lobby(monkeypatch):
-    def fail(_):
+    def fail(*_):
         raise llm.LLMError("busy", 429)
     monkeypatch.setattr(llm, "ask", fail)
     host = client.post("/rooms", json={"name": "A", "taste": "x"}).json()
@@ -186,6 +186,52 @@ def test_a_failed_ai_call_reopens_the_lobby(monkeypatch):
     sent = client.post(f"/rooms/{host['code']}/start", json={"member_id": host["member_id"]})
     assert sent.status_code == 429
     assert db.get_room(host["code"])["status"] == "lobby"
+
+
+def test_demo_friends_vote_by_themselves(monkeypatch):
+    calls = []
+
+    def ask(messages, schema):
+        calls.append(messages)
+        # Leo's vote on movie 1 is missing, so it should count as "fine".
+        votes = [{"Maya": LOVE, "Leo": NO}, {"Maya": FINE}, {"Maya": NO, "Leo": 7}]
+        return schema.model_validate({"reply": "", "movies": [
+            {"title": f"Movie {n}", "demo_votes": v} for n, v in enumerate(votes)]})
+
+    monkeypatch.setattr(llm, "ask", ask)
+    monkeypatch.setattr("rooms.DEMO_PAUSE", (0, 0))
+    with TestClient(cinebot.app) as live:      # keeps background tasks running
+        seat = live.post("/rooms/demo", json={"name": "Nimi", "taste": "comedy"}).json()
+        url = f"/rooms/{seat['code']}"
+        with live.websocket_connect(f"{url}/live") as ws:
+            ws.send_text(seat["member_id"])
+            lobby = ws.receive_json()
+            assert [m["is_demo"] for m in lobby["members"]] == [False, True, True]
+            live.post(f"{url}/start", json={"member_id": seat["member_id"]})
+            for movie, vote in enumerate([LOVE, FINE, LOVE]):
+                live.post(f"{url}/vote", json={
+                    "member_id": seat["member_id"], "movie": movie, "vote": vote})
+            state = ws.receive_json()
+            while state["status"] != "done":
+                assert "demo_votes" not in str(state)
+                assert not any("votes" in m for m in state["members"])
+                state = ws.receive_json()
+    assert state["results"][0] == {"movie": 1, "score": 50, "loves": 0, "fine": 3, "noes": 0}
+    assert len(calls) == 1
+    # Demo friends explain themselves; the real person's taste stays private.
+    you, maya, leo = state["members"]
+    assert "taste" not in you and "votes" not in you
+    assert "La La Land" in maya["taste"] and leo["votes"]["0"] == NO
+
+
+def test_databases_from_before_demo_friends_are_upgraded(monkeypatch, tmp_path):
+    monkeypatch.setenv("CINEBOT_DB", str(tmp_path / "old.db"))
+    with db.connect() as conn:
+        conn.execute("CREATE TABLE members (id TEXT PRIMARY KEY, room_code TEXT NOT NULL, "
+                     "name TEXT NOT NULL, taste TEXT NOT NULL, is_host INTEGER NOT NULL DEFAULT 0)")
+    db.init_db()
+    db.init_db()      # running it twice must be safe
+    assert db.add_member(db.create_room(), "Maya", "musicals", is_demo=True)
 
 
 def test_rooms_hold_eight():

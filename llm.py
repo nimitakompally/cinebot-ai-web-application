@@ -38,8 +38,8 @@ class LLMError(Exception):
         self.status = status
 
 
-def ask(messages) -> LLMReply:
-    """Send the messages to the AI and return a validated reply.
+def ask(messages, schema=LLMReply):
+    """Send the messages to the AI and return a reply that fits `schema`.
 
     LLM output is never guaranteed, so Pydantic checks every reply. If it
     doesn't fit, we ask once more before giving up.
@@ -52,7 +52,7 @@ def ask(messages) -> LLMReply:
                     messages=messages,
                     response_format={"type": "json_object"},
                 )
-                return LLMReply.model_validate_json(
+                return schema.model_validate_json(
                     response.choices[0].message.content or "")
             except (ValidationError, BadRequestError):
                 continue            # malformed answer: try again

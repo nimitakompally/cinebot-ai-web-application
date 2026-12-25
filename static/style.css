@@ -181,7 +181,7 @@ input, textarea {
 .tabs button[aria-pressed="true"] { color: var(--text); border-color: var(--gold); }
 
 /* ── Movie Night ──────────────────────────────────────────────────── */
-.room { flex: 1; overflow-y: auto; width: 100%; padding: 36px max(16px, calc(50% - 230px)) 24px; }
+.room { flex: 1; overflow: hidden auto; width: 100%; padding: 36px max(16px, calc(50% - 230px)) 24px; }
 .room h2 { margin: 0 0 8px; font: 400 2.6rem/1 'Bebas Neue', sans-serif; letter-spacing: 0.02em; text-wrap: balance; }
 .room .lead { margin: 0 0 24px; color: var(--text-dim); }
 .room form { display: flex; flex-direction: column; gap: 16px; }
@@ -189,6 +189,10 @@ input, textarea {
 .room label input, .room label textarea { margin-top: 6px; font-weight: 400; }
 .room textarea { resize: vertical; min-height: 96px; }
 .room .primary { width: 100%; }
+.outline { width: 100%; padding: 12px 22px; border: 1px solid var(--line); border-radius: var(--radius); background: none; font-weight: 600; }
+.outline:hover:not(:disabled) { border-color: var(--gold); }
+.room .outline + .hint { margin-top: -8px; text-align: center; }
+.room .people + .hint { margin: -12px 0 20px; }
 .room .quiet { display: block; margin: 16px auto 0; }
 .hint { margin: 6px 0 0; font-size: 0.86rem; color: var(--text-dim); }
 
@@ -197,14 +201,20 @@ input, textarea {
 .invite button { flex: none; border-radius: var(--radius); }
 .room .invite .quiet { margin: 0; }
 .people { list-style: none; margin: 24px 0; padding: 0; }
-.people li { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--line); }
-.people span:last-child { color: var(--text-dim); font-size: 0.9rem; }
+.people li { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.people .hint { margin: 2px 0 0; }
+.people li > span { flex: none; color: var(--text-dim); font-size: 0.9rem; }
 
-.swipe-card { max-width: 330px; margin: 0 auto; touch-action: pan-y; user-select: none; cursor: grab; transition: transform 0.25s ease-out, opacity 0.25s; }
+.swipe-card { position: relative; max-width: 330px; margin: 0 auto; touch-action: pan-y; user-select: none; cursor: grab; transition: transform 0.25s ease-out, opacity 0.25s; }
 .swipe-card.dragging { transition: none; cursor: grabbing; }
 .swipe-card .poster { aspect-ratio: 1 / 1.15; }
 .swipe-card .poster img { object-position: 50% 20%; }
-.vote-buttons { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; max-width: 330px; margin: 16px auto 0; }
+.swipe-help { max-width: 330px; margin: 0 auto 14px; text-align: center; font-size: 0.93rem; }
+.stamp { position: absolute; top: 20px; padding: 4px 14px; border: 3px solid; border-radius: 8px; background: rgb(20 20 28 / 0.8); font: 400 2rem/1.1 'Bebas Neue', sans-serif; letter-spacing: 0.04em; opacity: 0; pointer-events: none; }
+.stamp.love { left: 18px; color: var(--gold); transform: rotate(-10deg); }
+.stamp.no { right: 18px; color: #ff9db4; transform: rotate(10deg); }
+/* Sticky: stays in view on small screens while a long card scrolls. */
+.vote-buttons { position: sticky; bottom: -24px; z-index: 1; padding: 12px 0; background: var(--bg); display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; max-width: 330px; margin: 4px auto 0; }
 .vote-buttons button { padding: 13px 6px; border: 1px solid var(--line); border-radius: var(--radius); background: none; font-weight: 600; }
 .vote-buttons .no { border-color: var(--rose); }
 .vote-buttons .love { background: var(--gold); border-color: var(--gold); color: #1a1206; }
@@ -213,7 +223,8 @@ input, textarea {
 .winner { max-width: 330px; margin: 0 auto 28px; }
 .winner .poster { aspect-ratio: 1 / 1.15; }
 .winner .poster img { object-position: 50% 20%; }
-.verdict { margin: 0 0 20px; }
+.room h3 { margin: 0; font-size: 1rem; }
+.room h3 + .people { margin-top: 6px; }
 .runners { list-style: none; margin: 0; padding: 0; }
 .runners li { padding: 12px 0; border-top: 1px solid var(--line); }
 .runners .row { display: flex; justify-content: space-between; gap: 12px; }

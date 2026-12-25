@@ -60,7 +60,8 @@ CREATE TABLE IF NOT EXISTS members (
     room_code TEXT NOT NULL REFERENCES rooms(code) ON DELETE CASCADE,
     name      TEXT NOT NULL,
     taste     TEXT NOT NULL,
-    is_host   INTEGER NOT NULL DEFAULT 0
+    is_host   INTEGER NOT NULL DEFAULT 0,
+    is_demo   INTEGER NOT NULL DEFAULT 0   -- 1 = a simulated demo friend
 );
 
 CREATE TABLE IF NOT EXISTS votes (
@@ -88,6 +89,11 @@ def connect():
 def init_db():
     with connect() as conn:
         conn.executescript(SCHEMA)
+        # CREATE TABLE IF NOT EXISTS won't change a table that already exists,
+        # so databases made before demo friends need the new column added.
+        columns = [c["name"] for c in conn.execute("PRAGMA table_info(members)")]
+        if "is_demo" not in columns:
+            conn.execute("ALTER TABLE members ADD COLUMN is_demo INTEGER NOT NULL DEFAULT 0")
         # If the server stopped while picking movies, let the host try again.
         conn.execute("UPDATE rooms SET status = 'lobby' WHERE status = 'picking'")
 
@@ -187,17 +193,17 @@ def create_room():
                 return code
 
 
-def add_member(code, name, taste, is_host=False):
+def add_member(code, name, taste, is_host=False, is_demo=False):
     """Join a room that is still in the lobby. Returns the member id, or None."""
     member_id = str(uuid.uuid4())
     with connect() as conn:
         # Checking and inserting in ONE statement means two people joining at
         # the same moment can't both take the last seat.
         added = conn.execute(
-            "INSERT INTO members (id, room_code, name, taste, is_host) "
-            "SELECT ?, code, ?, ?, ? FROM rooms WHERE code = ? AND status = 'lobby' "
+            "INSERT INTO members (id, room_code, name, taste, is_host, is_demo) "
+            "SELECT ?, code, ?, ?, ?, ? FROM rooms WHERE code = ? AND status = 'lobby' "
             "AND (SELECT COUNT(*) FROM members WHERE room_code = rooms.code) < ?",
-            (member_id, name, taste, int(is_host), code, MAX_MEMBERS))
+            (member_id, name, taste, int(is_host), int(is_demo), code, MAX_MEMBERS))
         return member_id if added.rowcount else None
 
 

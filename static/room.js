@@ -73,10 +73,16 @@ function renderEntry(code = "") {
     field("What do you want tonight, and what's a dealbreaker?", taste, "Only CineBot sees this. Your friends don't."),
     go
   );
+  // Second submit button: same form, but the room comes with simulated friends.
+  const demo = el("button", "outline", "Try it with demo friends");
+  if (!joining) form.append(demo, el("p", "hint", "On your own? Maya and Leo are simulated, so you can see how it works."));
   form.addEventListener("submit", (event) => {
     event.preventDefault();
-    submit(go, async () => {
-      const path = joining ? `/rooms/${encodeURIComponent(code)}/join` : "/rooms";
+    const pressed = event.submitter || go;
+    submit(pressed, async () => {
+      let path = "/rooms";
+      if (joining) path = `/rooms/${encodeURIComponent(code)}/join`;
+      if (pressed === demo) path = "/rooms/demo";
       enterRoom(await api("POST", path, { name: name.value, taste: taste.value }));
     });
   });
@@ -149,7 +155,11 @@ function peopleList(state, describe) {
   const list = el("ul", "people");
   state.members.forEach((person) => {
     const row = el("li");
-    row.append(el("span", "", person.name), el("span", "", describe(person)));
+    const name = person.is_demo ? `${person.name} (demo)` : person.name;
+    const who = el("div");
+    who.append(el("span", "", name));
+    if (person.taste) who.append(el("p", "hint", person.taste)); // demo friends only
+    row.append(who, el("span", "", describe(person)));
     list.append(row);
   });
   return list;
@@ -179,6 +189,9 @@ function renderLobby(state) {
     roomEl.append(el("p", "hint", "CineBot is running on this computer only, so this link won't open on other devices yet."));
   }
   roomEl.append(peopleList(state, (p) => (p.is_host ? "Host" : "Ready")));
+  if (state.members.some((p) => p.is_demo)) {
+    roomEl.append(el("p", "hint", "Demo friends are simulated. The AI predicts their votes from their tastes, and the ranking works the same as with real people."));
+  }
 
   if (state.is_host) {
     const start = button("Everyone's here, find movies", "primary", () =>
@@ -235,13 +248,14 @@ function renderVoting(state) {
     }
   }
   controls.append(
-    button("No", "no", () => cast(NO)),
+    button("← No", "no", () => cast(NO)),
     button("Fine with it", "", () => cast(FINE)),
-    button("Love it", "love", () => cast(LOVE)));
+    button("Love it →", "love", () => cast(LOVE)));
   addSwipe(card, cast);
 
   roomEl.replaceChildren(
     el("p", "progress", `Movie ${next + 1} of ${state.movies.length}`),
+    el("p", "swipe-help", "Swipe right if you'd love to watch it, left if it's a no. Or tap a button."),
     card, controls, el("p", "progress others", status));
   roomEl.scrollTop = 0;
 }
@@ -249,6 +263,9 @@ function renderVoting(state) {
 // Drag right to love, left to say no. Pointer events cover mouse and touch.
 function addSwipe(card, cast) {
   let startX = null;
+  // A label that fades in while dragging, so you see the vote before letting go.
+  const stamp = el("span", "stamp");
+  card.append(stamp);
   card.addEventListener("pointerdown", (event) => {
     if (event.target.closest("a")) return; // let the trailer link work
     startX = event.clientX;
@@ -259,6 +276,9 @@ function addSwipe(card, cast) {
     if (startX === null) return;
     const moved = event.clientX - startX;
     card.style.transform = `translateX(${moved}px) rotate(${moved / 25}deg)`;
+    stamp.textContent = moved > 0 ? "Love it" : "No";
+    stamp.className = `stamp ${moved > 0 ? "love" : "no"}`;
+    stamp.style.opacity = Math.min(Math.abs(moved) / 90, 1); // solid = far enough to count
   });
   function release(moved) {
     if (startX === null) return;
@@ -266,7 +286,10 @@ function addSwipe(card, cast) {
     card.classList.remove("dragging");
     if (moved > 90) cast(LOVE);
     else if (moved < -90) cast(NO);
-    else card.style.transform = "";
+    else {
+      card.style.transform = "";
+      stamp.style.opacity = 0;
+    }
   }
   card.addEventListener("pointerup", (event) => release(event.clientX - startX));
   card.addEventListener("pointercancel", () => release(0));
@@ -274,10 +297,19 @@ function addSwipe(card, cast) {
 
 function describeVotes(result) {
   const parts = [];
-  if (result.loves) parts.push(`${result.loves} love it`);
+  if (result.loves) parts.push(`${result.loves} ${result.loves === 1 ? "loves" : "love"} it`);
   if (result.fine) parts.push(`${result.fine} fine with it`);
   if (result.noes) parts.push(`${result.noes} said no`);
   return parts.join(", ");
+}
+
+// Shows what the demo friends like and how they voted on the winner.
+function demoReasons(state, movie) {
+  const friends = state.members.filter((p) => p.votes);
+  if (!friends.length) return [];
+  const labels = { [NO]: "Said no", [FINE]: "Fine with it", [LOVE]: "Loves it" };
+  const list = peopleList({ members: friends }, (p) => labels[p.votes[movie]]);
+  return [el("h3", "", "How your demo friends voted"), list];
 }
 
 function renderResults(state) {
@@ -301,7 +333,7 @@ function renderResults(state) {
   });
   roomEl.replaceChildren(
     ...heading("Tonight you're watching", `${winner.score}% group fit: ${describeVotes(winner)}. ${verdict}`),
-    card, list, button("Start a new room", "quiet", leaveRoom));
+    card, ...demoReasons(state, winner.movie), list, button("Start a new room", "quiet", leaveRoom));
   roomEl.scrollTop = 0;
 }
 

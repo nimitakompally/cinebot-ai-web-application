@@ -6,6 +6,8 @@ Movie picks for you, or one movie your whole group can agree on.
 
 **Movie Night:** friends join a room from their own phones, privately say what they want, and swipe on the same shortlist. CineBot picks the movie that is fairest to everyone.
 
+**On your own?** Choose "Try it with demo friends" in Movie Night. Two simulated friends join and vote, so you can see the whole flow.
+
 ## How it works
 
 ```
@@ -24,6 +26,7 @@ FastAPI -----------------------------------
 - **The LLM suggests, code decides.** The model proposes movies. A deterministic, tested algorithm picks the winner, so the result can be explained.
 - **Fairness over averages.** The score is `0.6 x lowest vote + 0.4 x average`, a blend with the "least misery" strategy from group recommender research. A movie nobody rejected always beats one somebody did.
 - **Model output isn't trusted.** Malformed JSON is retried, and movies TMDB can't find are dropped.
+- **One person can try a group feature.** Demo friends' votes are predicted in the same LLM call that picks the movies, then cast through the same voting and ranking code as real votes.
 - **Votes and preferences stay private.** Other members see only who has finished and the final totals.
 
 ## Run it
@@ -35,7 +38,7 @@ cp .env.example .env     # add your Groq key, and optionally a TMDB token
 python -m uvicorn cinebot:app --reload
 ```
 
-Open http://127.0.0.1:8000. To try Movie Night alone, open the invite link in a second tab.
+Open http://127.0.0.1:8000. To play several real people, open the invite link in more tabs.
 
 Tests: `python -m pytest`
 

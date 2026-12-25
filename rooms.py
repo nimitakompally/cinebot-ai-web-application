@@ -5,7 +5,9 @@ How it fits together:
   - After each change, the server PUSHES the new state to everyone in the room
     over WebSockets, so all screens update without refreshing.
 """
+import asyncio
 import json
+import random
 
 from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.concurrency import run_in_threadpool
@@ -18,6 +20,14 @@ import tmdb
 
 router = APIRouter(prefix="/rooms")
 MOVIES_TO_VOTE_ON = 6
+
+# Simulated friends, so one person can try Movie Night alone. They are always
+# labeled as demo friends on screen.
+DEMO_FRIENDS = {
+    "Maya": "Loves romances and musicals like La La Land. No horror or gore.",
+    "Leo": "Loves heists and fast, funny action like Baby Driver. No slow dramas or anything over two hours.",
+}
+DEMO_PAUSE = (1.0, 2.5)     # seconds a demo friend "thinks" before each vote
 
 
 class JoinRequest(BaseModel):
@@ -52,9 +62,17 @@ def view_for(room, member_id):
         "is_host": bool(me["is_host"]),
         "my_votes": me["votes"],
         "members": [{"name": m["name"], "is_host": bool(m["is_host"]),
+                     "is_demo": bool(m["is_demo"]),
                      "finished": total > 0 and len(m["votes"]) == total}
                     for m in room["members"]],
     }
+    # Demo friends aren't real people, so showing their tastes and votes is fine
+    # and helps explain the result. Real people's stay private.
+    for shown, m in zip(view["members"], room["members"]):
+        if m["is_demo"]:
+            shown["taste"] = m["taste"]
+            if room["status"] == "done":
+                shown["votes"] = m["votes"]
     if room["status"] == "done":
         view["results"] = ranking.rank(finished_ballots(room))
     return view
@@ -119,16 +137,74 @@ Respond only with JSON in this format:
 """
 
 
-def pick_movies(tastes):
+DEMO_PROMPT = """
+Some people have a name. For every movie, also predict how each named person
+would vote, going only by their taste. Add this to each movie:
+"demo_votes": {"Maya": 2, "Leo": 0}
+2 = love it, 1 = fine with it, 0 = no. Be honest rather than polite: people with
+different tastes should often disagree, and a dealbreaker is always 0.
+"""
+
+
+class GroupMovie(llm.Movie):
+    demo_votes: dict[str, int] = {}
+
+
+class GroupReply(llm.LLMReply):
+    movies: list[GroupMovie] = []
+
+
+def pick_movies(members):
+    """Choose the shortlist. Demo friends' votes come from the same AI call,
+    so a demo costs no extra requests."""
+    people = [{"name": m["name"], "taste": m["taste"]} if m["is_demo"]
+              else {"taste": m["taste"]} for m in members]
+    has_demo = any(m["is_demo"] for m in members)
     answer = llm.ask([
-        {"role": "system", "content": GROUP_PROMPT},
-        {"role": "user", "content": json.dumps(tastes)},
-    ])
+        {"role": "system", "content": GROUP_PROMPT + (DEMO_PROMPT if has_demo else "")},
+        {"role": "user", "content": json.dumps(people)},
+    ], GroupReply)
     unique = {m["title"].lower(): m for m in tmdb.verify(answer.movies)}
     movies = list(unique.values())[:MOVIES_TO_VOTE_ON]
     if len(movies) < 3:
         raise llm.LLMError("CineBot couldn't find enough good options. Please try again.")
     return movies
+
+
+# ── Voting ───────────────────────────────────────────────────────────────────
+
+async def record_vote(code, member_id, movie, vote):
+    """Save one vote, finish the room if it was the last, and update everyone."""
+    db.save_vote(member_id, movie, vote)
+    room = db.get_room(code)
+    if len(finished_ballots(room)) == len(room["members"]):
+        db.move_room(code, "voting", "done")
+    await broadcast(code)
+
+
+async def demo_friend_votes(code, member_id, votes):
+    """One demo friend working through the movies at a human pace."""
+    for movie, vote in enumerate(votes):
+        await asyncio.sleep(random.uniform(*DEMO_PAUSE))
+        if db.get_room(code)["status"] != "voting":
+            return
+        await record_vote(code, member_id, movie, vote)
+
+
+# asyncio can drop a task nobody holds on to, so running ones are kept here.
+demo_tasks = set()
+
+
+def start_demo_friends(room, demo_votes):
+    for member in room["members"]:
+        if not member["is_demo"]:
+            continue
+        # A missing or odd prediction counts as "fine with it".
+        votes = [v if (v := movie.get(member["name"])) in (0, 1, 2) else ranking.FINE
+                 for movie in demo_votes]
+        task = asyncio.create_task(demo_friend_votes(room["code"], member["id"], votes))
+        demo_tasks.add(task)
+        task.add_done_callback(demo_tasks.discard)
 
 
 # ── Endpoints ────────────────────────────────────────────────────────────────
@@ -147,6 +223,15 @@ async def create_room(request: JoinRequest):
     code = db.create_room()
     member_id = db.add_member(code, request.name.strip(), request.taste, is_host=True)
     return {"code": code, "member_id": member_id}
+
+
+@router.post("/demo")
+async def create_demo_room(request: JoinRequest):
+    """A normal room that already has the demo friends in it."""
+    seat = await create_room(request)
+    for name, taste in DEMO_FRIENDS.items():
+        db.add_member(seat["code"], name, taste, is_demo=True)
+    return seat
 
 
 @router.post("/{code}/join")
@@ -173,18 +258,21 @@ async def start(code: str, request: MemberRequest):
     await broadcast(code)
     try:
         # Reload: someone may have joined just before the room locked.
-        tastes = [m["taste"] for m in db.get_room(code)["members"]]
+        room = db.get_room(code)
         # The AI call is slow, so it runs in a thread. Otherwise it would
         # freeze the server for every other room.
-        movies = await run_in_threadpool(pick_movies, tastes)
+        movies = await run_in_threadpool(pick_movies, room["members"])
     except Exception as error:
         db.move_room(code, "picking", "lobby")
         await broadcast(code)
         if isinstance(error, llm.LLMError):
             raise HTTPException(error.status, str(error))
         raise
+    # Taken out of the movies so the predicted votes never reach a browser.
+    demo_votes = [movie.pop("demo_votes", {}) for movie in movies]
     db.move_room(code, "picking", "voting", movies)
     await broadcast(code)
+    start_demo_friends(room, demo_votes)
 
 
 @router.post("/{code}/vote", status_code=204)
@@ -192,11 +280,7 @@ async def vote(code: str, request: VoteRequest):
     room, _ = load(code, request.member_id)
     if room["status"] != "voting" or request.movie >= len(room["movies"]):
         raise HTTPException(409, "Voting isn't open for that movie.")
-    db.save_vote(request.member_id, request.movie, request.vote)
-    room = db.get_room(code)
-    if len(finished_ballots(room)) == len(room["members"]):
-        db.move_room(code, "voting", "done")
-    await broadcast(code)
+    await record_vote(code, request.member_id, request.movie, request.vote)
 
 
 @router.post("/{code}/finish", status_code=204)

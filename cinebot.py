@@ -19,12 +19,19 @@ from openai import OpenAI
 # into an actual Python dictionary we can work with
 import json
 
+# load_dotenv copies the values in our .env file into environment variables,
+# so the API key never has to be typed into the terminal or into the code
+from dotenv import load_dotenv
+
 # os lets us read environment variables, like our GROQ_API_KEY
 import os
 
 # CORSMiddleware allows our HTML/JS frontend (running on a different port/origin)
 # to make requests to this API. Without it, the browser blocks the request.
 from fastapi.middleware.cors import CORSMiddleware
+
+
+load_dotenv()
 
 
 # ── App and client setup ──────────────────────────────────────────────────────
@@ -47,9 +54,12 @@ app.add_middleware(
 # OpenAI's, since Groq's API is built to be a drop-in replacement for
 # OpenAI's - same request/response format, just a different base_url and key.
 # It reads our GROQ_API_KEY from environment variables.
+# Groq retires models over time, so the model name is a setting, not hard-coded.
+MODEL = os.environ.get("GROQ_MODEL", "openai/gpt-oss-120b")
+
 client = OpenAI(
     base_url="https://api.groq.com/openai/v1",
-    api_key=os.environ.get("GROQ_APIc_KEY"),
+    api_key=os.environ.get("GROQ_API_KEY"),
 )
 
 
@@ -139,10 +149,10 @@ def chat(request: ChatRequest):
     # ]
 
     # Step 4: Send the messages list to the API and wait for a response
-    # model="llama-3.3-70b-versatile" specifies which AI model to use on Groq
+    # model=MODEL specifies which AI model to use on Groq
     # messages=messages passes the full list we just built
     response = client.chat.completions.create(
-        model="llama-3.3-70b-versatile",
+        model=MODEL,
         messages=messages
     )
 

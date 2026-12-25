@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CineBot</title>
+  <meta name="description" content="Movie picks for you, or one movie your whole group can agree on.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect y=%276%27 width=%2732%27 height=%2720%27 rx=%274%27 fill=%27%23e8b64c%27/%3E%3Ccircle cy=%2716%27 r=%274%27 fill=%27%2314141c%27/%3E%3Ccircle cx=%2732%27 cy=%2716%27 r=%274%27 fill=%27%2314141c%27/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="marquee">
+    <h1>CineBot</h1>
+    <button id="new-chat" class="quiet" type="button">New chat</button>
+  </header>
+
+  <!-- One-on-one chat. chat.js fills in the messages. -->
+  <section id="chat-view" class="view">
+    <main id="chat-window" class="chat-window" aria-live="polite">
+      <div class="message bot">
+        <p>What are you in the mood for? Give me a genre, a feeling, or a movie you wish you could see again for the first time.</p>
+      </div>
+      <div id="suggestions" class="suggestions">
+        <button type="button">A cozy sci-fi movie</button>
+        <button type="button">Something like Knives Out</button>
+        <button type="button">A comedy under 100 minutes</button>
+      </div>
+    </main>
+    <form id="chat-form" class="chat-form">
+      <label class="sr-only" for="user-input">Message CineBot</label>
+      <input id="user-input" type="text" placeholder="Describe a mood, genre or vibe" autocomplete="off" maxlength="1000" required>
+      <button class="primary" type="submit">Send</button>
+    </form>
+  </section>
+
+
+  <footer>
+    This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming data from JustWatch.
+  </footer>
+
+  <script src="cards.js"></script>
+  <script src="chat.js"></script>
+</body>
+</html>

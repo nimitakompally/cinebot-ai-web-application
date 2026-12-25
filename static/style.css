@@ -1,0 +1,189 @@
+/* ── Design tokens: change the theme here ─────────────────────────── */
+:root {
+  --bg: #14141c;
+  --panel: #1e1e2a;
+  --line: #34344a;
+  --gold: #e8b64c;
+  --rose: #c9557a;
+  --text: #f2ede4;
+  --text-dim: #aeabb6;
+  --radius: 14px;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+body {
+  margin: 0;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Inter', sans-serif;
+  line-height: 1.45;
+}
+
+button, input, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:disabled { opacity: 0.5; cursor: default; }
+:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+.primary {
+  padding: 12px 22px;
+  border: none;
+  border-radius: var(--radius);
+  background: var(--gold);
+  color: #1a1206;
+  font-weight: 600;
+}
+.primary:hover:not(:disabled) { filter: brightness(1.08); }
+.quiet {
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: none;
+  color: var(--text-dim);
+  font-size: 0.875rem;
+}
+.quiet:hover { color: var(--text); border-color: var(--text-dim); }
+
+/* ── Header: a thin theater marquee with a row of bulbs ───────────── */
+.marquee {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 18px 20px 12px;
+  border-bottom: 1px solid var(--line);
+  background: radial-gradient(circle, var(--gold) 38%, transparent 42%) 11px 0 / 22px 6px repeat-x;
+}
+.marquee h1 {
+  margin: 0;
+  font: 400 2.1rem/1 'Bebas Neue', sans-serif;
+  letter-spacing: 0.06em;
+  color: var(--gold);
+}
+.marquee #new-chat { margin-left: auto; }
+
+.view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+footer { padding: 6px 16px 8px; text-align: center; font-size: 0.72rem; color: var(--text-dim); }
+
+/* ── Chat ─────────────────────────────────────────────────────────── */
+.chat-window {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  padding: 24px max(16px, calc(50% - 470px));
+}
+.message { max-width: min(80%, 560px); padding: 12px 16px; border-radius: var(--radius); }
+.message p { margin: 0; overflow-wrap: anywhere; }
+.message.bot { align-self: flex-start; background: var(--panel); }
+.message.user { align-self: flex-end; background: var(--gold); color: #1a1206; font-weight: 500; }
+.message.loading p { color: var(--text-dim); animation: pulse 1.4s infinite alternate; }
+.message.error, .form-error { color: #ffb3c4; }
+@keyframes pulse { to { opacity: 0.45; } }
+
+.suggestions { display: flex; flex-wrap: wrap; gap: 8px; }
+.suggestions button {
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: none;
+}
+.suggestions button:hover { border-color: var(--gold); }
+
+.chat-form { display: flex; gap: 10px; width: 100%; max-width: 972px; margin: 0 auto; padding: 12px 16px 6px; }
+input, textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  font-size: 1rem;
+}
+::placeholder { color: var(--text-dim); opacity: 1; }
+
+/* ── Movie cards: ticket stubs, poster on top, torn edge below ────── */
+.movie-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+.movie-card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+.poster {
+  position: relative;
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+  display: flex;
+  align-items: flex-end;
+  padding: 18px;
+  background:
+    radial-gradient(circle at 75% 20%, hsl(var(--hue) 70% 62% / 0.75), transparent 45%),
+    linear-gradient(165deg, hsl(var(--hue) 45% 34%), hsl(calc(var(--hue) + 50) 50% 13%));
+}
+.poster img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.poster-title { font: 400 2.4rem/0.95 'Bebas Neue', sans-serif; letter-spacing: 0.02em; overflow-wrap: anywhere; }
+
+.card-body {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 18px;
+  border-top: 2px dashed var(--bg);
+}
+/* The two punched holes where a ticket tears */
+.card-body::before, .card-body::after {
+  content: "";
+  position: absolute;
+  top: -11px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--bg);
+}
+.card-body::before { left: -10px; }
+.card-body::after { right: -10px; }
+.card-body h3 { margin: 0; font-size: 1.1rem; line-height: 1.25; }
+.card-body p { margin: 0; }
+.year { color: var(--text-dim); font-weight: 400; }
+.facts, .streaming { font-size: 0.85rem; color: var(--text-dim); }
+.streaming { color: var(--gold); }
+.reason { font-size: 0.93rem; }
+.trailer { color: var(--text); font-size: 0.88rem; text-underline-offset: 3px; }
+.rate { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 6px; }
+.rate button {
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: none;
+  font-size: 0.85rem;
+}
+.rate button:hover { border-color: var(--text-dim); }
+.rate button[aria-pressed="true"] { background: var(--gold); border-color: var(--gold); color: #1a1206; font-weight: 600; }
+
+/* ── Phones: cards lie on their side ──────────────────────────────── */
+@media (max-width: 680px) {
+  .marquee { gap: 10px; padding: 16px 14px 10px; }
+  .marquee h1 { font-size: 1.7rem; }
+  .message { max-width: 90%; }
+  .movie-row { grid-template-columns: 1fr; }
+  .movie-row .movie-card { flex-direction: row; }
+  .movie-row .poster { flex: 0 0 34%; aspect-ratio: auto; min-height: 190px; padding: 12px; }
+  .movie-row .poster-title { font-size: 1.5rem; }
+  .movie-row .card-body { padding: 14px 16px; border-top: none; border-left: 2px dashed var(--bg); }
+  .movie-row .card-body::before { left: -11px; top: -10px; }
+  .movie-row .card-body::after { left: -11px; right: auto; top: auto; bottom: -10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}

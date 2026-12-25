@@ -15,7 +15,11 @@ import database as db
 
 API = "https://api.themoviedb.org/3"
 POSTERS = "https://image.tmdb.org/t/p/w500"
+LOGOS = "https://image.tmdb.org/t/p/w92"
 REGION = os.environ.get("WATCH_REGION", "US")
+
+if not os.environ.get("TMDB_TOKEN"):
+    print("TMDB_TOKEN is not set in .env, so cards won't have real posters.")
 
 
 def _get(path, **params):
@@ -46,9 +50,31 @@ def _best_match(movie, results):
     return best
 
 
+def _where_to_watch(full):
+    """Services that have the movie in our region: streaming first, else rent/buy."""
+    offers = full.get("watch/providers", {}).get("results", {}).get(REGION, {})
+    groups = {
+        "Stream": offers.get("flatrate", []) + offers.get("free", []) + offers.get("ads", []),
+        "Rent or buy": offers.get("rent", []) + offers.get("buy", []),
+    }
+    for how, providers in groups.items():
+        services = []
+        for provider in providers:
+            name = provider["provider_name"]
+            # Skip repeats like "Netflix" then "Netflix Standard with Ads".
+            if any(name.startswith(s["name"]) for s in services):
+                continue
+            logo = provider.get("logo_path")
+            services.append({"name": name, "logo": LOGOS + logo if logo else None})
+        if services:
+            return {"how": how, "services": services[:4], "region": REGION}
+    return {"how": None, "services": [], "region": REGION}
+
+
 def _lookup(movie):
     """Return the movie with real details added, or None if it doesn't exist."""
-    key = f"{movie['title'].lower()}|{movie['year']}|{REGION}"
+    # "v2" ignores answers cached before we stored where to watch.
+    key = f"v2|{movie['title'].lower()}|{movie['year']}|{REGION}"
     details = db.get_cached_movie(key)
     if details is None:
         try:
@@ -59,10 +85,13 @@ def _lookup(movie):
                         append_to_response="videos,watch/providers")
         except httpx.HTTPError as error:
             # TMDB being down shouldn't break recommendations.
-            print("TMDB lookup failed:", type(error).__name__)
+            status = getattr(getattr(error, "response", None), "status_code", None)
+            if status == 401:
+                print("TMDB rejected the token. In .env, use the long 'API Read "
+                      "Access Token', not the short 'API Key'.")
+            else:
+                print("TMDB lookup failed:", type(error).__name__, status or "")
             return movie
-        streaming = (full.get("watch/providers", {}).get("results", {})
-                     .get(REGION, {}).get("flatrate", []))
         trailer = next((v["key"] for v in full.get("videos", {}).get("results", [])
                         if v["site"] == "YouTube" and v["type"] == "Trailer"), None)
         details = {
@@ -71,7 +100,7 @@ def _lookup(movie):
             "poster": POSTERS + full["poster_path"] if full.get("poster_path") else None,
             "rating": round(full.get("vote_average") or 0, 1) or None,
             "runtime": full.get("runtime") or None,
-            "streaming": [p["provider_name"] for p in streaming][:3],
+            "watch": _where_to_watch(full),
             "trailer": f"https://www.youtube.com/watch?v={trailer}" if trailer else None,
         }
         db.cache_movie(key, details)

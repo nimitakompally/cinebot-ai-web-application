@@ -32,7 +32,7 @@ FastAPI -----------------------------------
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env     # add your Groq key, and optionally a TMDB token
-uvicorn cinebot:app --reload
+python -m uvicorn cinebot:app --reload
 ```
 
 Open http://127.0.0.1:8000. To try Movie Night alone, open the invite link in a second tab.

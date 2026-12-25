@@ -3,6 +3,7 @@ The AI is replaced with a fake, so tests are free and give the same answer every
 import os
 import sys
 import tempfile
+from datetime import date
 from itertools import product
 from pathlib import Path
 
@@ -65,6 +66,20 @@ def test_history_comes_from_the_database_and_sessions_stay_separate(fake_ai):
     assert len(fake_ai[2]) == 2
 
 
+def test_ai_is_told_the_date_and_to_keep_earlier_requests(fake_ai):
+    client.post("/chat", json={"message": "recent rom-coms"})
+    prompt = fake_ai[0][0]["content"]
+    assert str(date.today()) in prompt and "still applies" in prompt
+
+
+def test_rejected_tmdb_token_still_returns_movies(monkeypatch, capsys):
+    monkeypatch.setenv("TMDB_TOKEN", "wrong")
+    monkeypatch.setattr(tmdb.httpx, "get", lambda url, **_: httpx.Response(
+        401, request=httpx.Request("GET", url)))
+    assert tmdb.verify([llm.Movie(title="Moon", year=2009)])[0]["title"] == "Moon"
+    assert "rejected the token" in capsys.readouterr().out
+
+
 def test_ratings_reach_the_ai(fake_ai):
     sid = client.post("/chat", json={"message": "hi"}).json()["session_id"]
     for liked in (True, False):       # changing your mind replaces the rating
@@ -116,6 +131,20 @@ def test_invented_movies_are_dropped(monkeypatch):
                          llm.Movie(title="Moon", year=1950)])
     assert [m["title"] for m in found] == ["Moon"]
     assert found[0]["poster"].endswith("/m.jpg")
+
+
+def test_where_to_watch_prefers_streaming_and_skips_repeats():
+    def offers(**groups):
+        return {"watch/providers": {"results": {tmdb.REGION: {
+            kind: [{"provider_name": n, "logo_path": "/x.jpg"} for n in names]
+            for kind, names in groups.items()}}}}
+
+    both = tmdb._where_to_watch(offers(
+        flatrate=["Netflix", "Netflix Standard with Ads", "Hulu"], rent=["Apple TV"]))
+    assert both["how"] == "Stream"
+    assert [s["name"] for s in both["services"]] == ["Netflix", "Hulu"]
+    assert tmdb._where_to_watch(offers(rent=["Apple TV"]))["how"] == "Rent or buy"
+    assert tmdb._where_to_watch({})["services"] == []
 
 
 # ── Movie Night ──────────────────────────────────────────────────────────────

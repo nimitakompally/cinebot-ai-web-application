@@ -156,8 +156,11 @@ input, textarea {
 .card-body h3 { margin: 0; font-size: 1.1rem; line-height: 1.25; }
 .card-body p { margin: 0; }
 .year { color: var(--text-dim); font-weight: 400; }
-.facts, .streaming { font-size: 0.85rem; color: var(--text-dim); }
-.streaming { color: var(--gold); }
+.facts { font-size: 0.85rem; color: var(--text-dim); }
+.watch-title { font-size: 0.85rem; font-weight: 600; color: var(--gold); }
+.watch ul { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 8px 0 0; padding: 0; list-style: none; }
+.watch li { display: flex; align-items: center; gap: 7px; font-size: 0.87rem; }
+.watch img { width: 26px; height: 26px; border-radius: 6px; }
 .reason { font-size: 0.93rem; }
 .trailer { color: var(--text); font-size: 0.88rem; text-underline-offset: 3px; }
 .rate { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 6px; }

@@ -1,5 +1,6 @@
 """CineBot's server. Run it with:  uvicorn cinebot:app --reload"""
 import json
+from datetime import date
 from pathlib import Path
 from typing import Optional
 
@@ -53,6 +54,14 @@ Always respond in this exact JSON format:
   ]
 }
 
+Treat the conversation as one ongoing request. Everything the user asked for
+earlier still applies unless they change it. For example, if they asked for
+recent movies and then name old favorites, recommend RECENT movies with a
+similar feel. Naming an old movie describes their taste, not the year they want.
+"Recent" means the last 5 years unless they say otherwise.
+Before answering, check every movie against all of their earlier requests, and
+don't repeat movies you already recommended.
+
 If the user asks about a movie you already recommended, or says something
 unrelated to movies, set movies to [] and just answer in the reply field.
 Always return valid JSON and nothing else.
@@ -65,7 +74,8 @@ def build_messages(session_id, new_message):
     LLMs have no memory between calls, so we re-send this every time. History
     is capped at 20 messages to keep long chats fast.
     """
-    prompt = SYSTEM_PROMPT
+    # The AI doesn't know today's date, so "recent" means nothing without it.
+    prompt = f"{SYSTEM_PROMPT}\nToday's date is {date.today()}."
     ratings = db.get_ratings(session_id)
     if ratings:
         liked = [title for title, yes in ratings.items() if yes]

@@ -10,7 +10,7 @@ Every time:
 
 cd ~/Downloads/"cinebot project"
 source .venv/bin/activate
-uvicorn cinebot:app --reload
+python -m uvicorn cinebot:app --reload
 
 Then open http://127.0.0.1:8000 in your browser (not the index.html file).
 

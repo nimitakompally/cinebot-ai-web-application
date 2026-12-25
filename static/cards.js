@@ -42,6 +42,31 @@ function posterFor(movie) {
   return poster;
 }
 
+// "Where to watch": each service's logo and name, or a note if there are none.
+function whereToWatch(watch) {
+  const section = el("div", "watch");
+  section.append(el("p", "watch-title", watch.how ? `Where to watch: ${watch.how.toLowerCase()}` : "Where to watch"));
+  if (!watch.services.length) {
+    section.append(el("p", "facts", `Not on any service in the ${watch.region} right now`));
+    return section;
+  }
+  const list = el("ul");
+  watch.services.forEach((service) => {
+    const item = el("li");
+    if (service.logo) {
+      const logo = el("img");
+      logo.src = service.logo;
+      logo.alt = ""; // the name is right next to it
+      logo.onerror = () => logo.remove();
+      item.append(logo);
+    }
+    item.append(service.name);
+    list.append(item);
+  });
+  section.append(list);
+  return section;
+}
+
 function movieCard(movie) {
   const card = el("article", "movie-card");
   const body = el("div", "card-body");
@@ -56,9 +81,7 @@ function movieCard(movie) {
   body.append(el("p", "facts", facts.filter(Boolean).join("  ·  ")));
 
   if (movie.reason) body.append(el("p", "reason", movie.reason));
-  if (movie.streaming && movie.streaming.length) {
-    body.append(el("p", "streaming", `Stream on ${movie.streaming.join(", ")}`));
-  }
+  if (movie.watch) body.append(whereToWatch(movie.watch));
   if (movie.trailer) {
     const link = el("a", "trailer", "Watch trailer");
     link.href = movie.trailer;

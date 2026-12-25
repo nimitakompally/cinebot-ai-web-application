@@ -23,6 +23,9 @@ import json
 # so the API key never has to be typed into the terminal or into the code
 from dotenv import load_dotenv
 
+# database.py is our own file: it holds every function that touches SQLite
+import database as db
+
 # os lets us read environment variables, like our GROQ_API_KEY
 import os
 
@@ -39,6 +42,9 @@ load_dotenv()
 # This creates our server - think of it as the building that holds all our endpoints
 # When we run "uvicorn main:app", uvicorn looks for this "app" variable
 app = FastAPI()
+
+# Create the tables the first time the server runs (does nothing after that)
+db.init_db()
 
 # This allows our frontend (index.html/script.js) to call this API from the
 # browser. allow_origins=["*"] is fine for local development/testing.
@@ -70,9 +76,9 @@ client = OpenAI(
 class ChatRequest(BaseModel):
     # required - the user's current message (must be a string)
     message: str
-    # optional - list of previous messages
-    conversation_history: Optional[list] = []
-    # defaults to empty list if not provided
+    # which conversation this belongs to. The first message has none, so the
+    # server creates a session and sends its id back
+    session_id: Optional[str] = None
 
 
 # This defines what goes OUT when our endpoint responds
@@ -80,6 +86,7 @@ class ChatRequest(BaseModel):
 class ChatResponse(BaseModel):
     reply: str                   # the AI's text response to the user
     movies: Optional[list] = []  # list of movie recommendations (can be empty)
+    session_id: str              # the frontend sends this back next time
 
 
 # ── System prompt ─────────────────────────────────────────────────────────────
@@ -128,12 +135,17 @@ def chat(request: ChatRequest):
     # We always put the system prompt first so the AI reads its instructions before anything else
     messages = [{"role": "system", "content": SYSTEM_PROMPT}]
 
-    # Step 2: Add all previous messages from the conversation
+    # Step 2: Load the previous messages from the database
     # LLMs have no memory between API calls - every call starts fresh
-    # So we re-send the entire conversation history every time to fake memory
-    # Without this loop, the AI would forget everything said before this message
-    for msg in request.conversation_history:
-        messages.append(msg)
+    # So we re-send the recent history every time to fake memory
+    # Capped at 20 messages so a long chat doesn't make every call slow and costly
+    session_id = db.get_or_create_session(request.session_id)
+    for msg in db.get_messages(session_id, limit=20):
+        content = msg["content"]
+        if msg["role"] == "assistant":
+            # Include the movies too, so "tell me about the second one" works
+            content = json.dumps({"reply": content, "movies": msg["movies"]})
+        messages.append({"role": msg["role"], "content": content})
 
     # Step 3: Add the user's new message at the very end
     # Order matters - history first, new message last
@@ -173,7 +185,12 @@ def chat(request: ChatRequest):
         # Pull out the fields and wrap them in our ChatResponse model to send back
         # data.get("movies", []) is safer than data["movies"] because
         # if "movies" key is missing for some reason, it returns [] instead of crashing
-        return ChatResponse(reply=data["reply"], movies=data.get("movies", []))
+        reply, movies = data["reply"], data.get("movies", [])
+
+        # Step 7: Save both sides of the exchange. This only runs after the AI
+        # succeeded, so a failed request never leaves half a conversation behind
+        db.save_exchange(session_id, request.message, reply, movies)
+        return ChatResponse(reply=reply, movies=movies, session_id=session_id)
 
     except json.JSONDecodeError:
         # If the AI returned something that wasn't valid JSON (e.g. added an extra sentence),
@@ -181,6 +198,14 @@ def chat(request: ChatRequest):
         # Instead of crashing the whole server, we send back a clean 500 error
         raise HTTPException(
             status_code=500, detail="Model returned invalid JSON")
+
+
+# ── GET /sessions/{id}/messages ───────────────────────────────────────────────
+
+# The frontend calls this on page load to bring back an earlier conversation
+@app.get("/sessions/{session_id}/messages")
+def session_messages(session_id: str):
+    return db.get_messages(session_id)
 
 
 # ── GET / endpoint ────────────────────────────────────────────────────────────

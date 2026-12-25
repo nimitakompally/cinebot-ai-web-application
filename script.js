@@ -2,7 +2,8 @@
 // This is the address of your FastAPI backend (cinebot.py / main.py).
 // When you run it locally with `uvicorn main:app --reload`, it serves
 // on this address by default. Change this if you deploy it elsewhere.
-const API_URL = "http://127.0.0.1:8000/chat";
+const API_BASE = "http://127.0.0.1:8000";
+const API_URL = `${API_BASE}/chat`;
 
 // ── Grab references to the HTML elements we'll need to update ──────
 // document.getElementById() finds an element by its id="" attribute.
@@ -12,12 +13,24 @@ const chatForm = document.getElementById("chat-form");
 const userInput = document.getElementById("user-input");
 
 // ── Conversation memory ──────────────────────────────────────────
-// The backend has no memory of its own between requests (see the
-// comments in main.py). So the FRONTEND is responsible for keeping
-// track of the conversation and sending the whole history back every
-// time. This array grows as the conversation continues.
-// Each entry looks like: { role: "user" or "assistant", content: "..." }
-let conversationHistory = [];
+// The conversation itself lives in the backend's database. The browser only
+// remembers WHICH conversation is ours. localStorage survives a refresh.
+let sessionId = localStorage.getItem("cinebot-session");
+
+async function restoreChat() {
+  if (!sessionId) return;
+  try {
+    const response = await fetch(`${API_BASE}/sessions/${sessionId}/messages`);
+    if (!response.ok) return;
+    for (const msg of await response.json()) {
+      addMessageBubble(msg.content, msg.role === "user" ? "user" : "bot");
+      if (msg.movies.length > 0) addMovieCards(msg.movies);
+    }
+  } catch (error) {
+    console.error("Could not restore the chat:", error);
+  }
+}
+restoreChat();
 
 // ── Listen for the form being submitted (Send button OR Enter key) ──
 chatForm.addEventListener("submit", async (event) => {
@@ -52,9 +65,9 @@ chatForm.addEventListener("submit", async (event) => {
       addMovieCards(data.movies);
     }
 
-    // Update our running history so the next message has full context.
-    conversationHistory.push({ role: "user", content: userMessage });
-    conversationHistory.push({ role: "assistant", content: data.reply });
+    // Remember which conversation this is for the next message.
+    sessionId = data.session_id;
+    localStorage.setItem("cinebot-session", sessionId);
 
   } catch (error) {
     // If the fetch failed (server down, network error, bad JSON, etc.)
@@ -80,10 +93,10 @@ async function sendToBackend(userMessage) {
       "Content-Type": "application/json", // tells the server we're sending JSON
     },
     // The backend's ChatRequest model expects exactly these two fields:
-    // { message: string, conversation_history: list }
+    // { message: string, session_id: string or null }
     body: JSON.stringify({
       message: userMessage,
-      conversation_history: conversationHistory,
+      session_id: sessionId,
     }),
   });
 
@@ -94,7 +107,7 @@ async function sendToBackend(userMessage) {
   }
 
   // .json() parses the response body from JSON text into a JS object.
-  // This matches the backend's ChatResponse shape: { reply, movies }
+  // This matches the backend's ChatResponse shape: { reply, movies, session_id }
   return response.json();
 }
 
